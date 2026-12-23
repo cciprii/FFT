@@ -1,6 +1,6 @@
 # Fourier transforms · Assignment 3
 
-This package computes the discrete Fourier transform of a real or complex signal using a handwritten radix-2 Cooley–Tukey FFT.
+This package converts real or complex signals to frequency bins and back using a handwritten radix-2 Cooley–Tukey FFT.
 
 ## Run the first example
 
@@ -23,6 +23,27 @@ python3 -c 'from fourier.transform import fft; print([round(abs(z), 8) for z in 
 
 The magnitudes should be `[0.0, 4.0, 0.0, 0.0]`. The input completes one positive turn in four samples, so bin one holds the signal. Reverse the rotation by swapping `1j` and `-1j` to move the peak to bin three.
 
+## Reconstruct a signal
+
+Run this example from the repository root. It transforms four samples, reconstructs them and reports the largest absolute difference from the original.
+
+```bash
+python3 - <<'PY'
+from fourier.transform import fft, ifft
+
+samples = [1, 2, 3, 4]
+bins = fft(samples)
+restored = ifft(bins)
+print("Frequency bins", bins)
+print("Reconstructed samples", restored)
+print("Maximum error", max(abs(a - b) for a, b in zip(samples, restored, strict=True)))
+PY
+```
+
+The reconstructed samples should be close to 1, 2, 3 and 4, with a maximum error below `1e-12`. Tiny imaginary parts can appear because the rotations use floating-point arithmetic.
+
+To see what the constant component contributes, insert `bins[0] = 0` before the call to `ifft`. Removing the mean of 2.5 shifts the values to approximately `[-1.5, -0.5, 0.5, 1.5]`.
+
 ## Check the implementation
 
 ```bash
@@ -32,15 +53,19 @@ python3 report.py
 
 The first command lists each test. The second runs the suite under the standard library line tracer and rewrites the [coverage report](docs/coverage.md) only after a successful run. It measures the application package, excluding test code and the reporting script. Run both commands from the repository root. If Python cannot import `fourier`, check that `pwd` ends in `FFT` and that `ls` shows `fourier/` and `tests/`.
 
-Tests compare known signals and deterministic complex samples against the direct DFT formula. They also check that the input remains unchanged and that invalid values fail clearly. Floating-point comparisons use a tolerance because trigonometric calculations introduce rounding errors.
+Tests check each direction against known results and direct Fourier sums. Round-trip tests exercise both transforms together on real and complex signals. Other tests check that inputs remain unchanged and invalid values fail clearly.
 
 ## API and algorithm
 
-[`fft(samples)`](fourier/transform.py) takes a sequence of finite integers, floats or complex numbers. It returns a new list of complex coefficients in frequency-bin order. The length must be a positive power of two, including one. The caller chooses whether to pad other lengths, since padding changes the sampled frequency grid.
+[`fft(samples)`](fourier/transform.py) returns complex coefficients in frequency-bin order. [`ifft(spectrum)`](fourier/transform.py) takes those coefficients in the same order and returns complex samples in their original order. Both return a new list and preserve the input.
+
+Both functions accept a sequence of finite integers, floats or complex numbers. The length must be a positive power of two, including one. The caller chooses whether to pad other lengths, since padding changes the sampled frequency grid.
 
 - A boolean or a nonnumeric sample raises `TypeError`.
 - Empty input, unsupported lengths, non-finite samples and floating-point overflow raise `ValueError`.
 
 For a signal of length N, bin k is the sum of `x[j] * exp(-2πi k j / N)` over all sample indices j. The forward transform has no normalization factor. Bin zero is the sum of the samples. Dividing it by N gives the mean.
 
-The implementation splits the samples into even and odd indices until each subsequence has one element. At each level it rotates the odd result by `exp(-2πi k / N)` and adds or subtracts it from the even result. This pair of operations computes bins k and k + N/2. Each level does linear work across all subsequences, and there are log₂ N levels, giving O(N log N) time. The direct O(N²) implementation is confined to the tests.
+The inverse reconstructs sample j by summing `(X[k] / N) * exp(+2πi k j / N)` over all bins k. The positive angle reverses the forward rotation. Dividing by N restores the original scale. Applying that division before summation also avoids overflow when large coefficients have a finite average.
+
+Both transforms split the input into even and odd indices until each subsequence has one element. At each level, the algorithm rotates the odd result and adds or subtracts it from the even result. This pair of operations computes outputs k and k + N/2. Each level does linear work across all subsequences, and there are log₂ N levels, giving O(N log N) time in either direction. The direct O(N²) implementations are confined to the tests.
