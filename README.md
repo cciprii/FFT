@@ -1,6 +1,6 @@
 # Fourier transforms · Assignment 3
 
-This package converts real or complex signals to frequency bins and back using a handwritten radix-2 Cooley–Tukey FFT.
+This package converts real or complex signals to frequency bins and back using a handwritten radix-2 Cooley–Tukey FFT. It also uses these transforms to multiply polynomials.
 
 ## Run the first example
 
@@ -44,6 +44,39 @@ The reconstructed samples should be close to 1, 2, 3 and 4, with a maximum error
 
 To see what the constant component contributes, insert `bins[0] = 0` before the call to `ifft`. Removing the mean of 2.5 shifts the values to approximately `[-1.5, -0.5, 0.5, 1.5]`.
 
+## Multiply polynomials
+
+Give [`multiply_fft(left, right)`](fourier/polynomial.py) the coefficients in ascending order of degree. For example, `[1, 2, 3]` represents 1 + 2x + 3x². Keep zeros for missing powers, so x² is `[0, 0, 1]`.
+
+```bash
+python3 - <<'PY'
+from fourier.polynomial import multiply_fft
+
+product = multiply_fft([1, 2, 3], [4, 5])
+print([round(c.real) for c in product])
+PY
+```
+
+The output `[4, 13, 22, 15]` represents (1 + 2x + 3x²)(4 + 5x) = 4 + 13x + 22x² + 15x³. The example rounds the real parts for display because these inputs have small integer coefficients. The function returns approximate complex values. Keep both parts when working with complex coefficients. Large integers can lose precision.
+
+Each input must contain at least one finite numeric coefficient. Use `[0]` for the zero polynomial. Empty sequences and non-finite values raise `ValueError`. Booleans and nonnumeric coefficients raise `TypeError`. Input lengths can differ and do not have to be powers of two.
+
+### Why padding matters
+
+For lengths m and n, the highest possible degree is (m − 1) + (n − 1). The result therefore needs m + n − 1 slots, including any trailing zeros. Both inputs are padded with zeros to the smallest power of two P that fits those slots. Without enough space, higher powers wrap into lower ones. For instance, a four-point transform would fold the x⁴ term in (1 + x²)² into the constant term.
+
+Two forward FFTs evaluate the polynomials at the same P roots of unity. Multiplying matching values gives the product at those points. One inverse FFT recovers the coefficients, and the extra padding is discarded. This takes O(P log P) time compared with O(mn) for direct multiplication.
+
+### Compare the two methods
+
+```bash
+python3 benchmark.py
+```
+
+The script prints a table and checks every coefficient against direct integer multiplication before timing each size. It stops if the maximum absolute error exceeds `1e-8`. The [recorded run](docs/benchmark.md) used the median of five measurements per method. Direct multiplication won at 128 coefficients per input. The FFT first won among the tested sizes at 256, and was about 28 times faster at 4,096. Timings depend on the machine and current load.
+
+Compare the rows for 512 and 513. The product grows from 1,023 to 1,025 coefficients. That pushes the transform size from 1,024 to 2,048, explaining the jump in FFT time.
+
 ## Check the implementation
 
 ```bash
@@ -53,7 +86,7 @@ python3 report.py
 
 The first command lists each test. The second runs the suite under the standard library line tracer and rewrites the [coverage report](docs/coverage.md) only after a successful run. It measures the application package, excluding test code and the reporting script. Run both commands from the repository root. If Python cannot import `fourier`, check that `pwd` ends in `FFT` and that `ls` shows `fourier/` and `tests/`.
 
-Tests check each direction against known results and direct Fourier sums. Round-trip tests exercise both transforms together on real and complex signals. Other tests check that inputs remain unchanged and invalid values fail clearly.
+Tests check each direction against known results and direct Fourier sums. Round-trip tests exercise both transforms together on real and complex signals. Polynomial tests compare products against hand calculations and direct multiplication, including zero factors and unequal lengths. Other tests check that inputs remain unchanged and invalid values fail clearly.
 
 ## API and algorithm
 
