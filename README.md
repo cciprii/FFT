@@ -1,15 +1,66 @@
 # Fourier transforms · Assignment 3
 
-This package converts real or complex signals to frequency bins and back using a handwritten radix-2 Cooley–Tukey FFT. It also uses these transforms to multiply polynomials.
+Explore how heat diffusion changes the shape of a mountain ridge. The desktop experiment traces a drawing, converts its coordinates into Fourier modes and lets you adjust the diffusion time. The same handwritten radix-2 Cooley–Tukey FFT also multiplies polynomials.
 
-## Run the first example
+![Mountain ridge before and after heat diffusion](docs/heat.png)
 
-Use Python 3.13 or 3.14. The current version needs only the standard library. If you already have the repository, open a terminal in its root and skip the clone step.
+## Install and launch
+
+Use Python 3.13 with a desktop display and Tk support. For a fresh checkout run the following commands. If you have the project already, open a terminal in its root and skip the first two lines.
 
 ```bash
 git clone https://github.com/cciprii/FFT.git
 cd FFT
 python3 --version
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m pip install -r requirements.txt
+python3 -m fourier
+```
+
+In a new terminal, activate the environment again with `source .venv/bin/activate`. On Windows use `.venv\Scripts\Activate.ps1` in PowerShell and `python` in place of `python3`. Pillow reads the PNG files. Matplotlib draws the window. All numerical transforms use the project's own code.
+
+If no window appears, run `python3 -m tkinter` from your desktop session to check that Tk opens. Ubuntu users with the system Python can install Tk and virtual environment support with `sudo apt install python3-tk python3-venv`. The automated tests can run without a display.
+
+## Use the contour experiment
+
+1. Launch `python3 -m fourier` to open the [mountain outline](examples/ridge.png) traced from a landscape photograph. Blue shows the sampled input, orange shows the smoothed path, and the cross marks the mean position.
+2. Drag **Diffusion time** all the way left. At zero, the orange line covers the blue one. Each mode retains 100% of its amplitude.
+3. Move the slider to **0.00100**. Compare the small peak on the left with the broad slope on the right. The bars show what fraction of each mode survives, independent of how strong it was initially. Mode 1 retains 96.1% and mode 16 falls below 0.05%.
+4. Drag back to restore detail. Every frame is computed from the original path. Close the window to return to the terminal.
+
+![Ridge at diffusion time 0.001 with amplitude percentages](docs/diffused.png)
+
+Try a second example with sharper turns, or replace its path with your own drawing.
+
+```bash
+python3 -m fourier examples/pulse.png
+python3 -m fourier "path/to/drawing.png"
+```
+
+Use one connected black stroke on white. Open lines, closed loops and crossings are supported. Transparent pixels are composited onto white. Use a still PNG of up to four million pixels with at most 100,000 dark pixels. Keep gray values below 128 for the stroke. If the loader reports isolated marks, erase stray dots or connect the strokes.
+
+For a color photo with blue distant mountains above a less blue foreground, use the separate ridge detector.
+
+```bash
+python3 -m fourier --ridge "path/to/mountain.png"
+```
+
+The detector selects one boundary per image column. It accumulates the blue minus red channel difference relative to a threshold of 67, limiting each contribution to ±40. The row with the highest cumulative score becomes the ridge. This heuristic was tuned to the example landscape. It can select the wrong edge in photos with blue shadows, buildings or multiple overlapping ridges. Crop to a clear continuous ridge or supply a black outline instead.
+
+### From pixels to the heat equation
+
+[`load_contour`](fourier/contour.py) thins wide strokes with the Zhang–Suen algorithm and uses neighboring pixels as a graph. A closed loop is traversed once. An open stroke is followed back along the ink to avoid drawing a straight line between its endpoints. At branches with more than two odd-degree vertices, the walk uses both directions of each edge. At crossings, the original drawing order cannot be inferred uniquely.
+
+The walk is sampled at equal distances along its length, using 1,024 points by default. Each point is stored as `x − iy` so upward movement has positive imaginary direction. The repeated endpoint is omitted. For the API, use a power-of-two sample count from 4 through 65,536.
+
+[`diffuse(samples, time)`](fourier/heat.py) solves the periodic heat equation `∂u/∂t = ∂²u/∂s²` on a unit interval. Here s is normalized distance around the walk. The x and y coordinates diffuse independently. For a finite nonnegative time t, the FFT coefficient at signed frequency k is scaled by `exp(−4π²k²t)` before the inverse transform. Mode zero is unchanged, so the mean position stays fixed. Doubling a frequency multiplies its decay rate by four.
+
+## Run the numerical examples
+
+The transforms, heat solver and polynomial multiplication use only the standard library.
+
+```bash
 python3 -c 'from fourier.transform import fft; print(fft([3, 3, 3, 3]))'
 ```
 
@@ -86,7 +137,7 @@ python3 report.py
 
 The first command lists each test. The second runs the suite under the standard library line tracer and rewrites the [coverage report](docs/coverage.md) only after a successful run. It measures the application package, excluding test code and the reporting script. Run both commands from the repository root. If Python cannot import `fourier`, check that `pwd` ends in `FFT` and that `ls` shows `fourier/` and `tests/`.
 
-Tests check each direction against known results and direct Fourier sums. Round-trip tests exercise both transforms together on real and complex signals. Polynomial tests compare products against hand calculations and direct multiplication, including zero factors and unequal lengths. Other tests check that inputs remain unchanged and invalid values fail clearly.
+Tests check each direction against known results and direct Fourier sums. Round-trip tests exercise both transforms together on real and complex signals. Polynomial tests compare products against hand calculations and direct multiplication. Heat tests check analytic solutions and mean preservation. PNG fixtures exercise the traversal, photo detector and invalid inputs. Offscreen tests cover startup and the slider callback.
 
 ## API and algorithm
 
